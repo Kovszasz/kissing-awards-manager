@@ -1,7 +1,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
-import { getBlob, ref as storageRef } from 'firebase/storage'
-import { storage } from './firebase'
+import { imagesCache } from './images'
 import { boxStyle, boxBounds } from './annotations'
 
 const props = defineProps({ item: Object, profiles: Map, thumb: Boolean, editable: Boolean })
@@ -39,12 +38,8 @@ async function load() {
   pending = true
   failed.value = false
   try {
-    const blob = await getBlob(
-      storageRef(
-        storage,
-        (props.thumb && props.item.thumbnailPath) || props.item.path,
-      ),
-    )
+    const path = (props.thumb && props.item.thumbnailPath) || props.item.path
+    const blob = await imagesCache.get(path)
     if (!disposed && visible) url.value = URL.createObjectURL(blob)
   } catch {
     failed.value = true

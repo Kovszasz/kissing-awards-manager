@@ -17,6 +17,7 @@ import { collection, doc, onSnapshot, query, orderBy } from 'firebase/firestore'
 import { ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { auth, db, storage, call } from './firebase'
 import Photo from './Photo.vue'
+import { imagesCache } from './images'
 import { tagsFor } from './annotations'
 import { useCollaboration } from './collaboration'
 
@@ -134,6 +135,7 @@ const gallerySelection = ref(null),
   specificImage = ref(false)
 let unsubProjects, unsubProject, unsubImages, unsubMessages, unsubMembers
 onAuthStateChanged(auth, async (current) => {
+  imagesCache.clear()
   if (current) {
     try {
       if (!(await current.getIdTokenResult()).claims.dashboard)

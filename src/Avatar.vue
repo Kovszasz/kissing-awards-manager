@@ -1,7 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
-import { getBlob, ref as storageRef } from 'firebase/storage'
-import { storage } from './firebase'
+import { imagesCache } from './images'
 const props = defineProps({ member: Object, preview: String })
 const url = ref('')
 watch(
@@ -15,7 +14,7 @@ watch(
     })
     if (!path) return
     try {
-      const blob = await getBlob(storageRef(storage, path))
+      const blob = await imagesCache.get(path)
       if (active) url.value = URL.createObjectURL(blob)
     } catch {
       /* Keep initials when offline. */
