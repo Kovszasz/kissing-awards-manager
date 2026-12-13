@@ -1,0 +1,28 @@
+{
+  "rules": {
+    "presence": {
+      "$year": {
+        ".read": "auth != null && auth.token.dashboard === true",
+        "$session": {
+          ".write": "auth != null && auth.token.dashboard === true && $year.matches(/^[0-9]{4}$/) && (!data.exists() || data.child('uid').val() === auth.uid) && (!newData.exists() || newData.child('uid').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['uid', 'image', 'action', 'name'])",
+          "uid": {
+            ".validate": "newData.isString() && newData.val() === auth.uid"
+          },
+          "image": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,128}$/)"
+          },
+          "action": {
+            ".validate": "newData.val() === 'Viewing' || newData.val() === 'Selected'"
+          },
+          "$other": {
+            ".validate": false
+          },
+          "name": {
+            ".validate": "newData.isString() && ((auth.token.email === null && newData.val() === 'Reviewer') || newData.val() === auth.token.email)"
+          }
+        }
+      }
+    }
+  }
+}

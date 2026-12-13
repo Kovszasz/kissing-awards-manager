@@ -1,0 +1,14 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function allowed() { return request.auth != null && request.auth.token.dashboard == true; }
+    match /awards/{year}/imports/{upload}/messages.zip {
+      allow read: if allowed();
+      allow create: if allowed();
+    }
+    match /{path=**} {
+      allow read: if allowed();
+      allow write: if false;
+    }
+  }
+}

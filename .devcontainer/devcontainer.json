@@ -1,0 +1,33 @@
+{
+  "name": "Kissing Awards Manager",
+  "features": {
+    "ghcr.io/devcontainers/features/node:2.1.2": {
+      "version": "24"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "Vue.volar",
+        "ms-python.python"
+      ]
+    }
+  },
+  "forwardPorts": [
+    5173,
+    4000,
+    5001,
+    8080,
+    9099,
+    9199,
+    9000
+  ],
+  "remoteUser": "vscode",
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "build": {
+    "dockerfile": "Dockerfile"
+  }
+}

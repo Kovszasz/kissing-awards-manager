@@ -1,0 +1,4 @@
+firebase-functions>=0.4.0,<1
+firebase-admin>=6,<8
+
+Pillow>=11,<13
