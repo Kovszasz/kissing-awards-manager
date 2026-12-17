@@ -1,6 +1,15 @@
 [
   {
-    "origin": ["https://kissing-awards.web.app", "https://kissing-awards.firebaseapp.com", "http://localhost:5173", "http://127.0.0.1:5173"],
+    "origin": [
+      "https://kissing-awards.web.app",
+      "https://kissing-awards.firebaseapp.com",
+      "https://kissing-awards-wrapped.web.app",
+      "https://kissing-awards-wrapped.firebaseapp.com",
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://localhost:5174",
+      "http://127.0.0.1:5174"
+    ],
     "method": ["GET"],
     "maxAgeSeconds": 3600
   }

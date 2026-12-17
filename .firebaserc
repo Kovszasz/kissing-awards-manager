@@ -1,5 +1,9 @@
 {
   "projects": {
     "default": "kissing-awards"
+  },
+  "targets": {
+    "kissing-awards": { "hosting": { "recap": ["kissing-awards-wrapped"] } },
+    "demo-kissing-awards": { "hosting": { "recap": ["demo-kissing-awards-wrapped"] } }
   }
 }

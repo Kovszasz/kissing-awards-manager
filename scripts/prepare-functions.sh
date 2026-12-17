@@ -16,3 +16,11 @@ else
 fi
 
 "$venv/bin/python" -m pip install --quiet -r functions/requirements.txt
+
+# A venv shared with the host can retain a host-only console script path.
+# Firebase launches this executable directly when it runs a callable locally.
+launcher="$venv/bin/functions-framework"
+if [[ ! -x "$launcher" ]] || ! head -n 1 "$launcher" | grep -Fq "$(realpath "$venv")/bin/"; then
+  version=$("$venv/bin/python" -c 'from importlib.metadata import version; print(version("functions-framework"))')
+  "$venv/bin/python" -m pip install --quiet --force-reinstall --no-deps "functions-framework==$version"
+fi

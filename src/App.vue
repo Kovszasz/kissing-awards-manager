@@ -16,12 +16,21 @@ import {
 import { collection, doc, onSnapshot, query, orderBy } from 'firebase/firestore'
 import { ref as storageRef, uploadBytesResumable } from 'firebase/storage'
 import { auth, db, storage, call } from './firebase'
+import PhotoFilters from './PhotoFilters.vue'
+import RecapTagPicker from './RecapTagPicker.vue'
+import { isRecapPhoto, photoTags } from './recapTags'
+import { savePhotoTags } from './recapMedia'
+import { createSaveQueue, matchesPhoto, parseTags, reactionCount } from './review'
 import Photo from './Photo.vue'
+import { upcomingIndices } from './imageCache'
 import { imagesCache } from './images'
 import { tagsFor } from './annotations'
 import { useCollaboration } from './collaboration'
 
+const RecapEditor = defineAsyncComponent(() => import('./RecapEditor.vue'))
 const Rankings = defineAsyncComponent(() => import('./Rankings.vue'))
+const recapEditor = ref()
+function canLeaveRecap() { return recapEditor.value?.canLeave() !== false }
 const loadingResults = ref(false)
 async function evaluateProject() {
   await call('evaluate_project', {year: year.value})
@@ -37,9 +46,13 @@ const projects = ref([]),
   project = ref(null),
   images = shallowRef([]),
   messages = shallowRef({}),
-  members = ref([])
+  members = ref([]),
+  membersReady = ref(false),
+  messagesReady = ref(false)
 const page = ref('processor'),
-  index = ref(0),
+  position = ref(0),
+  selectedId = ref(null),
+  photoFilters = ref({}),
   selectedFile = ref(null),
   progress = ref(0),
   selectedThread = ref('')
@@ -110,15 +123,42 @@ function commitPerson(remove = false) {
   personDialog.value.close()
 }
 function resetFilters() {
+  photoFilters.value = {}
   filter.value = tag.value = ''
   reviewFilter.value = 'all'
 }
 function focusGuest(i) {
   editPerson(editing.value.guests[i], i)
 }
+const galleryDraft = ref('')
+const pendingLabels = ref(null)
 function select(item) {
+  galleryDraft.value = ''
+  error.value = ''
   gallerySelection.value = item.id
   nextTick(() => dialog.value?.showModal())
+}
+async function changeGalleryTags(removeIndex = null, section = '') {
+  const item = displayImage.value
+  if (busy.value || !item || !available(item)) return
+  const labels = [...(item.labels || [])]
+  if (removeIndex !== null) labels.splice(removeIndex, 1)
+  else {
+    for (const tag of section ? [section] : parseTags(galleryDraft.value)) {
+      if (!labels.includes(tag)) labels.push(tag)
+    }
+    if (labels.length === (item.labels || []).length) {
+      galleryDraft.value = ''
+      return
+    }
+  }
+
+  pendingLabels.value = labels
+  await run(async () => {
+    await savePhotoTags(year.value, item, labels)
+    if (removeIndex === null && !section) galleryDraft.value = ''
+  })
+  pendingLabels.value = null
 }
 function toggleWrap(item) {
   return run(() =>
@@ -150,6 +190,7 @@ onAuthStateChanged(auth, async (current) => {
   user.value = current
   unsubProjects?.()
   unsubMembers?.()
+  membersReady.value = false
   if (current) {
     unsubProjects = onSnapshot(
       collection(db, 'awards'),
@@ -159,8 +200,10 @@ onAuthStateChanged(auth, async (current) => {
     )
     unsubMembers = onSnapshot(
       collection(db, 'members'),
-      (snap) =>
-        (members.value = snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (snap) => {
+        members.value = snap.docs.map((d) => ({ ...d.data(), id: d.id }))
+        membersReady.value = true
+      },
       showError,
     )
   } else {
@@ -184,7 +227,9 @@ async function run(fn) {
   }
 }
 async function logout() {
+  if (!canLeaveRecap()) return
   try {
+    await queue.drain()
     await clearActivity()
   } finally {
     year.value = ''
@@ -203,7 +248,7 @@ async function create() {
   })
 }
 watch([year, page], ([award, view], _, cleanup) => {
-  if (!award || view !== 'rankings') return
+  if (!award || !['rankings', 'recap'].includes(view)) return
   loadingResults.value = true
   cleanup(onSnapshot(doc(db, 'awards', award, 'results', 'current'), snapshot => {
     const saved = snapshot.data()
@@ -218,6 +263,7 @@ watch(year, (value) => {
   unsubProject?.()
   images.value = []
   messages.value = {}
+  messagesReady.value = false
   project.value = null
   index.value = 0
   gallerySelection.value = null
@@ -254,6 +300,7 @@ watch(
     unsubMessages = onSnapshot(
       collection(db, 'awards', value, 'messages'),
       (snap) => {
+        messagesReady.value = true
         messages.value = Object.fromEntries(
           snap.docs.map((d) => [d.id, d.data()]),
         )
@@ -264,6 +311,7 @@ watch(
 )
 const filtered = computed(() =>
   images.value.filter((item) => {
+    if (!matchesPhoto(item, messages.value, photoFilters.value)) return false
     const labels = tagged.value.get(item.id)
     if (tag.value && !labels.includes(tag.value)) return false
     const text = filter.value.trim().toLowerCase()
@@ -285,18 +333,43 @@ const filtered = computed(() =>
     )
   }),
 )
-watch(
-  () => filtered.value.length,
-  (n) => (index.value = Math.max(0, Math.min(index.value, n - 1))),
-)
+// Earlier saves can remove rows from the pending list while this photo is edited.
+const index = computed({
+  get() {
+    const found = filtered.value.findIndex(item => item.id === selectedId.value)
+    return found >= 0 ? found : Math.max(0, Math.min(position.value, filtered.value.length - 1))
+  },
+  set(i) {
+    position.value = i
+    selectedId.value = filtered.value[i]?.id
+  },
+})
 const current = computed(
   () => filtered.value[Math.min(index.value, filtered.value.length - 1)],
 )
+watch(() => current.value?.id, id => {
+  position.value = index.value
+  selectedId.value = id
+})
 const displayImage = computed(() =>
   page.value === 'gallery'
     ? images.value.find((item) => item.id === gallerySelection.value)
-    : current.value,
+    : page.value === 'processor' ? current.value : null,
 )
+const saving = ref(0)
+const queue = createSaveQueue(
+  payload => call('update_image', payload),
+  e => showError(new Error('Review could not be saved. Reopen the photo to retry. ' + e.message)),
+)
+function warnBeforeLeaving(event) {
+  event.preventDefault()
+  event.returnValue = true
+}
+watch(saving, (count, _, cleanup) => {
+  if (!count) return
+  window.addEventListener('beforeunload', warnBeforeLeaving)
+  cleanup(() => window.removeEventListener('beforeunload', warnBeforeLeaving))
+})
 const { held, byImage, available, requestedLease, clearActivity } =
   useCollaboration({
     user,
@@ -305,6 +378,7 @@ const { held, byImage, available, requestedLease, clearActivity } =
     ready: computed(() => project.value?.status === 'ready'),
     imageId: computed(() => displayImage.value?.id),
     onError: showError,
+    releaseAfterSave: queue.releaseAfterSave,
   })
 const canAnnotate = computed(
   () =>
@@ -327,8 +401,10 @@ watch([page, current, () => available(current.value)], ([view, item, free]) => {
   if (alternate >= 0) index.value = alternate
 })
 function switchPage(tab) {
+  if (tab !== 'recap' && year.value && !canLeaveRecap()) return
   gallerySelection.value = null
   index.value = 0
+  photoFilters.value = {}
   filter.value = tag.value = ''
   specificImage.value = false
   page.value = tab
@@ -339,10 +415,22 @@ function moveTo(target) {
   specificImage.value = false
   index.value = target
 }
-const nextIndex = computed(() =>
-  filtered.value.findIndex((item, i) => i > index.value && available(item)),
+const upcoming = computed(() =>
+  upcomingIndices(filtered.value, index.value, available),
+)
+const nextIndex = computed(() => upcoming.value[0] ?? -1)
+watch(
+  () => page.value === 'processor'
+    ? upcoming.value.map(i => filtered.value[i].path)
+    : [],
+  paths => {
+    // Let the mounted photo start first. Failed downloads retry on display.
+    for (const path of paths) imagesCache.get(path).catch(() => {})
+  },
+  { flush: 'post' },
 )
 function openSelected() {
+  if (busy.value) return
   const selected = filtered.value.findIndex(
     (item) => item.id === gallerySelection.value,
   )
@@ -365,7 +453,19 @@ function collaborators(item) {
     activities.push(`Last labeled by ${item.lastAnnotatedBy}`)
   return [...new Set(activities)]
 }
+const tagDraft = ref('')
+const savedTags = computed(() => [...new Set([...photoTags, ...images.value.flatMap(item => item.labels || [])])].sort())
+function addTags(section = '') {
+  const labels = editing.value.labels
+  for (const name of section ? [section] : parseTags(tagDraft.value)) {
+    if (labels.includes(name)) continue
+    labels.push(name)
+    if (isRecapPhoto(name)) editing.value.wrapUp = true
+  }
+  if (!section) tagDraft.value = ''
+}
 function reload() {
+  tagDraft.value = ''
   const item = current.value
   editing.value = item
     ? JSON.parse(
@@ -378,7 +478,7 @@ watch([page, year, () => current.value?.id], () => {
   expanded.value = true
 })
 watch([year, page, () => current.value?.id], reload)
-watch([filter, reviewFilter, tag], () => {
+watch([filter, reviewFilter, tag, photoFilters], () => {
   index.value = 0
   limit.value = 36
 })
@@ -417,18 +517,21 @@ async function continueImport() {
 }
 async function save(changes, next = false) {
   if (!canAnnotate.value) return
+  addTags()
   const { year: award, id, lease, revision } = held.value
-  const nextId = filtered.value[nextIndex.value]?.id
+  if (next && nextIndex.value >= 0) {
+    saving.value++
+    queue.enqueue({ year: award, id, lease, revision, changes })
+      .finally(() => saving.value--)
+    moveTo(nextIndex.value)
+    return
+  }
   await run(async () => {
     await call('update_image', { year: award, id, lease, revision, changes })
     if (year.value !== award || page.value !== 'processor') return
     if (editing.value?.id !== id) return
     editing.value.annotationRevision = revision + 1
     if (held.value?.lease === lease) held.value.revision = revision + 1
-    if (next && nextId && filtered.value.some((item) => item.id === id)) {
-      const target = filtered.value.findIndex((item) => item.id === nextId)
-      if (target >= 0) moveTo(target)
-    }
   })
 }
 function applySuggestions() {
@@ -466,7 +569,7 @@ function applySuggestions() {
   </main>
   <div v-else class="app">
     <header>
-      <button class="brand" @click="managingMembers=false; year = ''">
+      <button class="brand" @click="managingMembers=false; if (canLeaveRecap()) year = ''">
         K<span>✦</span> <b>Kissing Awards</b>
       </button>
       <div class="header-right">
@@ -514,7 +617,7 @@ function applySuggestions() {
       </p>
     </main>
     <main v-else class="container">
-      <button class="back" @click="year = ''">← All projects</button>
+      <button class="back" @click="canLeaveRecap() && (year = '')">← All projects</button>
       <div class="project-heading">
         <div>
           <span class="eyebrow">AWARDS PROJECT</span>
@@ -558,7 +661,7 @@ function applySuggestions() {
       <template v-if="project?.status === 'ready'"
         ><nav>
           <button
-            v-for="tab in ['gallery', 'processor', 'rankings']"
+            v-for="tab in ['gallery', 'processor', 'rankings', 'recap']"
             :key="tab"
             :class="{ active: page === tab }"
             @click="switchPage(tab)"
@@ -566,7 +669,12 @@ function applySuggestions() {
             {{ tab }}
           </button>
         </nav>
-        <section v-if="page !== 'rankings'">
+        <RecapEditor ref="recapEditor" v-if="page === 'recap'" :key="year"
+          :year="year" :images="images" :messages="messages" :profiles="profiles"
+          :results="results" :stale="project.evaluationStale" :busy="busy"
+          :loading="loading || loadingResults || !messagesReady || !membersReady"
+          @evaluate="run(evaluateProject)" @gallery="switchPage('gallery')" />
+        <section v-else-if="page !== 'rankings'">
           <div class="toolbar">
             <input
               type="search"
@@ -586,8 +694,11 @@ function applySuggestions() {
               <option value="wrap">Wrap-up</option></select
             ><span>{{ filtered.length }} images</span>
           </div>
+          <PhotoFilters v-if="page === 'gallery'" v-model="photoFilters"
+            :images="images" :messages="messages" :profiles="profiles" @reset="resetFilters" />
+          <small v-if="saving" role="status">Saving {{ saving }}…</small>
           <p v-if="loading" role="status">Loading images…</p>
-          <p v-else-if="!filtered.length" class="empty">
+          <p v-else-if="!filtered.length && (page !== 'gallery' || !gallerySelection)" class="empty">
             No images match these filters.
             <button @click="resetFilters">Show all images</button>
           </p>
@@ -610,6 +721,7 @@ function applySuggestions() {
                           : 'To review'
                     }}</span
                   >
+                  <span>{{ item.guests?.length || 0 }} tagged · {{ reactionCount(item, messages) ?? '—' }} reactions</span>
                   <span
                     v-for="activity in collaborators(item)"
                     :key="activity"
@@ -643,12 +755,12 @@ function applySuggestions() {
             >
               Show more · {{ filtered.length - limit }} remaining
             </button>
-            <dialog ref="dialog" @close="gallerySelection = null">
+            <dialog ref="dialog" @cancel="busy && $event.preventDefault()" @close="gallerySelection = null">
               <template v-if="displayImage">
                 <div class="pager">
                   <strong>{{ displayImage.sender }}</strong><button
                     class="quiet"
-                    @click="dialog.close()"
+                    :disabled="busy" @click="dialog.close()"
                   >
                     Close ×
                   </button>
@@ -658,6 +770,29 @@ function applySuggestions() {
                   :item="displayImage"
                   @select="openSelected"
                 />
+                <form class="gallery-tags" @submit.prevent="changeGalleryTags()">
+                  <label for="gallery-tag">Custom tags</label>
+                  <small role="status">{{ pendingLabels ? 'Saving…' : !available(displayImage) ? 'Photo locked for editing' : 'Saves automatically' }}</small>
+                  <div class="custom-tags">
+                    <button v-for="(name, i) in pendingLabels ?? displayImage.labels" :key="i"
+                      type="button" class="secondary" :aria-label="'Remove tag ' + name"
+                      :disabled="busy || !available(displayImage)" @click="changeGalleryTags(i)">
+                      {{ name }} <span aria-hidden="true">×</span>
+                    </button>
+                    <input id="gallery-tag" v-model="galleryDraft" list="gallery-suggestions"
+                      autocomplete="off" placeholder="Add a tag" :disabled="busy || !available(displayImage)" />
+                    <button :disabled="busy || !available(displayImage) || !galleryDraft.trim()">Add tag</button>
+                  </div>
+                  <div class="recap-suggestion">
+                    <RecapTagPicker :labels="displayImage.labels" :disabled="busy || !available(displayImage)"
+                      @add="changeGalleryTags(null, $event)" />
+                    <small>Adding a recap tag also stars this photo.</small>
+                  </div>
+                  <datalist id="gallery-suggestions">
+                    <option v-for="name in savedTags" :key="name" :value="name" />
+                  </datalist>
+                  <small v-if="error" class="error" role="alert">{{ error }}</small>
+                </form>
                 <p>{{ messages[displayImage.messageId]?.message }}</p>
                 <div class="pager">
                   <button
@@ -669,7 +804,7 @@ function applySuggestions() {
                       displayImage.wrapUp ? '★ Selected' : '☆ Add to wrap-up'
                     }}
                   </button>
-                  <button @click="openSelected">Open in Processor</button>
+                  <button :disabled="busy" @click="openSelected">Open in Processor</button>
                 </div>
               </template>
             </dialog>
@@ -833,18 +968,21 @@ function applySuggestions() {
                   {{ i + 1 }} · {{ guest.name }}
                   {{ guest.is_kissing ? '♥' : '' }} · Edit
                 </button>
-                <label
-                  >Labels
-                  <input
-                    :value="(editing.labels || []).join(', ')"
-                    placeholder="Add labels, separated by commas"
-                    @change="
-                      editing.labels = $event.target.value
-                        .split(',')
-                        .map((x) => x.trim())
-                        .filter(Boolean)
-                    " /></label
-                ><label class="check"
+                <label>Custom tags
+                  <input v-model="tagDraft" list="saved-tags" placeholder="Add a tag"
+                    @keydown.enter.prevent="addTags()" />
+                </label>
+                <button type="button" class="secondary" :disabled="!tagDraft.trim()" @click="addTags()">Add tag</button>
+                <RecapTagPicker :labels="editing.labels" @add="addTags" />
+                <datalist id="saved-tags">
+                  <option v-for="name in savedTags" :key="name" :value="name" />
+                </datalist>
+                <small>Press Enter or separate tags with commas.</small>
+                <div class="custom-tags">
+                  <button v-for="(name, i) in editing.labels" :key="i" class="secondary"
+                    :aria-label="'Remove tag ' + name" @click="editing.labels.splice(i, 1)">{{ name }} ×</button>
+                </div>
+                <label class="check"
                   ><input v-model="editing.wrapUp" type="checkbox" /> Include in
                   wrap-up</label
                 ><button

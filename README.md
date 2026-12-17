@@ -12,6 +12,12 @@ Preview legacy migration with `python scripts/migrate_legacy.py --project demo-k
 
 For deployment, set `VITE_USE_EMULATORS=false` and the Firebase web app settings in `.env.local`, configure the Firebase project and bucket, enable email/password authentication, disable client signup, then build and deploy Hosting, Functions, Firestore rules, and Storage rules with the Firebase CLI. Provision dashboard users with `python scripts/add_user.py --project <project-id> --email <email>`. The script uses `servicekey.json` in the project root when available. You can instead pass `--credentials /path/to/key.json` or set `GOOGLE_APPLICATION_CREDENTIALS`. If neither is set, it uses application default credentials.
 
+## Yearly recaps
+
+Open **Recap** in a project to arrange starred photos, add tagged uploads, preview the generated stories and save or export a Remotion config. The [Wrapped site](https://kissing-awards-wrapped.web.app/recap/2024) uses the same dashboard accounts with a separate session. Before the first save it generates a read-only preview from the year's existing rankings and tagged media.
+
+Run `npm run dev:recap` for the local viewer and `npm run studio` for Remotion Studio. The viewer has a separate Firebase Hosting target. Use `make deploy-recap DRY_RUN=1` to check it and `make deploy-recap` to publish it. See the [recap guide](recap/README.md) for the placement tags, Studio export workflow, data layout and deployment commands.
+
 ## Automatic annotation
 
 Activate the environment with `source functions/venv/bin/activate`, then run `python -m pip install cmake` and `python -m pip install -r scripts/requirements-annotation.txt`. Building dlib from source requires a C++ compiler. With the Firestore and Storage emulators running and an imported award ready, run `functions/venv/bin/python scripts/auto_annotate.py --year 2025 --limit 5`. Omit the limit to process the year. The first run downloads OWL-ViT model weights. Existing member reference images are used for matching, and unmatched faces are marked as guests. In the Processor, use **Apply auto-annotation suggestions**, review them, and save. Existing manual boxes take precedence.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createImageCache } from '../src/imageCache.js'
+import { createImageCache, upcomingIndices } from '../src/imageCache.js'
 
 test('shares pending downloads and evicts least recently used blobs', async () => {
   const calls = []
@@ -37,4 +37,23 @@ test('failed downloads retry and oversized files bypass the cache', async () => 
   await cache.get('image')
   await cache.get('image')
   assert.equal(calls, 3)
+})
+
+test('processor warms three available images and reuses them on advance', async () => {
+  const items = ['current', 'reserved', 'a', 'b', 'c', 'd']
+  const calls = []
+  const cache = createImageCache(async path => {
+    calls.push(path)
+    return new Blob([path])
+  })
+  const warm = current => Promise.all(
+    upcomingIndices(items, current, path => path !== 'reserved')
+      .map(i => cache.get(items[i]))
+  )
+  await warm(0)
+  assert.deepEqual(calls, ['a', 'b', 'c'])
+  await cache.get('a')
+  await warm(2)
+  assert.deepEqual(calls, ['a', 'b', 'c', 'd'])
+  assert.deepEqual(await warm(5), [])
 })

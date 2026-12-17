@@ -1,0 +1,15 @@
+{
+  "hosting": {
+    "target": "recap",
+    "public": "recap/dist",
+    "ignore": ["firebase.recap.json", "**/.*", "**/node_modules/**"],
+    "headers": [
+      { "source": "**", "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ] }
+    ],
+    "rewrites": [{ "source": "**", "destination": "/index.html" }]
+  },
+  "emulators": { "hosting": { "port": 5002 } }
+}

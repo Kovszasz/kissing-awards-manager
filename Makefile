@@ -39,3 +39,10 @@ prepare-functions:
 
 emulate: prepare-functions
 	$(FIREBASE) emulators:start --project "$(EMULATOR_PROJECT)"
+
+.PHONY: build-recap deploy-recap
+build-recap: check-web-config
+	VITE_USE_EMULATORS=false npm run build:recap
+
+deploy-recap: build-recap
+	$(FIREBASE) deploy --config firebase.recap.json --project "$(FIREBASE_PROJECT)" --only hosting:recap $(if $(filter 1,$(DRY_RUN)),--dry-run)

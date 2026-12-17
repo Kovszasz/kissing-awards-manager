@@ -15,6 +15,7 @@ export function useCollaboration({
   ready,
   imageId,
   onError,
+  releaseAfterSave,
 }) {
   const session = crypto.randomUUID()
   const presence = ref({})
@@ -61,6 +62,7 @@ export function useCollaboration({
           presence.value = snapshot.val() || {}
         },
         onError,
+  releaseAfterSave,
       ),
     )
   })
@@ -110,7 +112,9 @@ export function useCollaboration({
       let active = true
       let pending = false
       const release = () =>
-        call('reserve_image', { ...target, release: true }).catch(() => {})
+        releaseAfterSave(target.lease, () =>
+          call('reserve_image', { ...target, release: true }).catch(() => {}),
+        )
       async function renew() {
         if (pending || document.hidden) return
         pending = true
@@ -132,7 +136,7 @@ export function useCollaboration({
           pending = false
         }
       }
-      const initial = setTimeout(renew, 180)
+      const initial = setTimeout(renew, 0)
       const timer = setInterval(renew, 45000)
       document.addEventListener('visibilitychange', renew)
       onCleanup(() => {

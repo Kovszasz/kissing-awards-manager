@@ -26,7 +26,7 @@ def database():
 
 
 def authorized(request):
-    if not request.auth or not request.auth.token.get('dashboard'):
+    if not request.auth or request.auth.token.get('dashboard') is not True:
         raise https_fn.HttpsError(https_fn.FunctionsErrorCode.PERMISSION_DENIED, 'Dashboard access required')
 
 
@@ -249,3 +249,62 @@ def manage_member(request):
     else:
         ref.update(fields)
     return {'id': key}
+
+
+def write_recap_document(ref, data, fields, create=False):
+    """Reject stale edits from another dashboard tab, including initial saves."""
+    @firestore.transactional
+    def save(transaction):
+        existing = ref.get(transaction=transaction).to_dict()
+        revision = (existing or {}).get('revision', 0)
+        if data.get('revision') != revision or (create and existing):
+            raise https_fn.HttpsError(https_fn.FunctionsErrorCode.ABORTED,
+                                      'Another editor saved changes. Reload the recap and try again.')
+        if not existing and not create and ref.parent.id == 'recapMedia':
+            raise https_fn.HttpsError(https_fn.FunctionsErrorCode.NOT_FOUND, 'Upload not found.')
+        transaction.set(ref, {**(existing or {}), **fields, 'revision': revision + 1,
+                              'updatedAt': firestore.SERVER_TIMESTAMP})
+        return {'revision': revision + 1}
+
+    return save(database().transaction())
+
+
+@https_fn.on_call()
+def save_recap(request):
+    from recaps import validate_snapshot
+    award = project(request)
+    if not award.get().exists:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.NOT_FOUND, 'Project not found.')
+    try:
+        fields = validate_snapshot(request.data, award.id, storage.bucket().name)
+    except ValueError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
+    return write_recap_document(award.collection('recaps').document('current'), request.data, fields)
+
+
+@https_fn.on_call()
+def manage_recap_media(request):
+    from google.api_core.exceptions import NotFound
+    from recaps import media_labels, upload_fields
+    award = project(request)
+    if not award.get().exists:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.NOT_FOUND, 'Project not found.')
+    data = request.data
+    key = data.get('id')
+    if not isinstance(key, str) or not re.fullmatch(r'[0-9a-f-]{36}', key):
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, 'Invalid upload ID.')
+    ref = award.collection('recapMedia').document(key)
+    create = data.get('action') == 'register'
+    try:
+        fields = {'labels': media_labels(data)}
+        if create:
+            blob = storage.bucket().blob(f'awards/{award.id}/recap/{key}')
+            blob.reload()
+            fields.update(upload_fields(blob, data), createdAt=firestore.SERVER_TIMESTAMP)
+        elif data.get('action') != 'tag':
+            raise ValueError('Invalid upload action.')
+    except ValueError as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.INVALID_ARGUMENT, str(exc)) from exc
+    except NotFound as exc:
+        raise https_fn.HttpsError(https_fn.FunctionsErrorCode.NOT_FOUND, 'Upload not found.') from exc
+    return write_recap_document(ref, data, fields, create=create)

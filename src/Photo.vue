@@ -7,6 +7,34 @@ const props = defineProps({ item: Object, profiles: Map, thumb: Boolean, editabl
 function personName(guest) {
   return props.profiles?.get(guest.name)?.displayName || guest.name || 'Guest'
 }
+// Keep the full label visible even when the box touches a photo edge.
+const vBoxLabels = {
+  mounted(box) {
+    const photo = box.parentElement
+    const [label, icons] = box.children
+    const position = () => {
+      const width = photo.clientWidth
+      if (!width) return
+      label.style.maxWidth = Math.min(width, Math.max(130,box.clientWidth,width * .44)) + 'px'
+      const x = box.offsetLeft + box.clientLeft
+      const y = box.offsetTop + box.clientTop
+      const clamp = (n, max) => Math.max(0, Math.min(n, max))
+      for (const el of [label, icons]) {
+        el.style.left = (clamp(x + (box.clientWidth-el.offsetWidth)/2, width-el.offsetWidth)-x)+'px'
+      }
+      const top = y >= icons.offsetHeight + box.clientTop ? -icons.offsetHeight-box.clientTop : 0
+      icons.style.top = top+'px'
+      const center = y + (box.clientHeight-label.offsetHeight)/2
+      label.style.top = (clamp(Math.max(center,y+top+icons.offsetHeight),photo.clientHeight-label.offsetHeight)-y)+'px'
+    }
+    const observer = new ResizeObserver(position)
+    for (const el of [photo,box,label,icons]) observer.observe(el)
+    box.labelLayout = {position, observer}
+    position()
+  },
+  updated(box) { box.labelLayout.position() },
+  unmounted(box) { box.labelLayout.observer.disconnect() },
+}
 const emit = defineEmits(['draw', 'select'])
 const root = ref(),
   photo = ref(),
@@ -121,16 +149,17 @@ function finish(e) {
       <img
         ref="photo"
         :src="url"
-        :alt="'Photo from ' + item.sender"
+        :alt="item.filename || 'Photo from ' + item.sender"
         draggable="false"
         decoding="async"
-        @load="size = [photo.naturalWidth, photo.naturalHeight]"
+        @load="photo && (size = [photo.naturalWidth, photo.naturalHeight])"
         @error="failed = true"
       />
       <template v-if="!thumb">
         <button
           v-for="(guest, i) in item.guests"
           :key="i"
+          v-box-labels
           class="box"
           :class="{ kiss: guest.is_kissing }"
           :style="boxStyle(guest.box, ...size)"
@@ -138,8 +167,8 @@ function finish(e) {
           @pointerdown.stop
           @click="emit('select', i)"
         >
-          <span class="box-label">
-            <strong>{{ personName(guest) }}</strong>
+          <span class="box-label">{{ personName(guest) }}</span>
+          <span class="box-icons" aria-hidden="true">
             <b v-if="guest.gender === 'male' || guest.gender === 'female'" :aria-label="guest.gender">{{ guest.gender === 'male' ? '♂' : '♀' }}</b>
             <b v-if="guest.is_kissing" aria-hidden="true">♥</b>
           </span>

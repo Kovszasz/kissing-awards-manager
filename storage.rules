@@ -6,6 +6,15 @@ service firebase.storage {
       allow read: if allowed();
       allow create: if allowed();
     }
+    match /awards/{year}/recap/{asset} {
+      allow create: if allowed() && resource == null
+        && year.matches('[0-9]{4}') && asset.matches('[0-9a-f-]{36}')
+        && request.resource.size > 0
+        && ((request.resource.contentType.matches('image/(jpeg|png|webp)')
+             && request.resource.size <= 20 * 1024 * 1024)
+          || (request.resource.contentType.matches('video/(mp4|webm)')
+             && request.resource.size <= 100 * 1024 * 1024));
+    }
     match /{path=**} {
       allow read: if allowed();
       allow write: if false;

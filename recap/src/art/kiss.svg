@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="260" viewBox="0 0 400 260">
+  <title>kiss</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <path d="M22 135 C80 115 105 27 162 47 C182 54 191 69 202 68 C222 66 236 28 276 48 C309 64 329 119 380 136 C362.667 140 346.667 149 332 163 C293 206 272 233 201 235 C136 237 99 203 71 170 C51.667 152.667 35.333 141 22 135 Z" fill="#20182c" stroke="#20182c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M20 124 C72 114 109 26 160 42 C178 45 191 65 203 63 C227 62 236 21 281 46 C305 59 334 113 379 124 C337 139 310 153 261 153 C232 153 215 147 197 147 C168 147 159 154 127 151 C90.333 147.667 54.667 138.667 20 124 Z" fill="#ef3159" stroke="#20182c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19 124 C89 130 136 137 196 132 C258 126 316 136 379 124 C357 131.333 333.667 149.667 309 179 C284.333 209.667 248.333 225 201 225 C155.667 225.667 119 209.333 91 176 C69 150 45 132.667 19 124 Z" fill="#ff8296" stroke="#20182c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M56 128 C93.333 128 127 120.333 157 105 C169.667 98.333 180.667 97.667 190 103 C200 109.667 213 109.333 229 102 C239 98 252.333 100 269 108 C296.333 120.667 324.667 127 354 127 C308.667 133.667 272.667 142 246 152 C212 162.667 178 162 144 150 C116 139.333 86.667 132 56 128 Z" fill="#20182c"/>
+    <path d="M123 126 C147.667 114.667 165.667 110.667 177 114 C193 119.333 211.333 119 232 113 C240.667 111 256.667 115.333 280 126 C240 136.667 200.333 139.333 161 134 Z" fill="#ffede1"/>
+    <path d="M107 74 C122.333 58.667 136.333 53 149 57" fill="none" stroke="#ffede1" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M261 64 C269 64 277.333 69.667 286 81" fill="none" stroke="#ffede1" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M135 179 C155 198 180 201 201 200" fill="none" stroke="#ffede1" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="224" y1="197" x2="238" y2="194" fill="none" stroke="#ffede1" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <polygon points="340.251,16.547 341.372,46.838 369.453,58.251 339.162,59.372 327.749,87.453 326.628,57.162 298.547,45.749 328.838,44.628" fill="#ffb914"/>
+    <polygon points="364,66 367.536,78.464 380,82 367.536,85.536 364,98 360.464,85.536 348,82 360.464,78.464" fill="#20182c"/>
+    <polygon points="58.953,158.186 65.694,178.272 86.814,179.953 66.728,186.694 65.047,207.814 58.306,187.728 37.186,186.047 57.272,179.306" fill="#20182c"/>
+    <circle cx="45" cy="76" r="6" fill="#20182c"/>
+  </g>
+</svg>

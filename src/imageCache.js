@@ -39,3 +39,11 @@ export function createImageCache(download, maxBytes = 48 * 1024 * 1024) {
 
   return { get, clear }
 }
+
+export function upcomingIndices(items, current, available) {
+  const indices = []
+  for (let i = current + 1; i < items.length && indices.length < 3; i++) {
+    if (available(items[i])) indices.push(i)
+  }
+  return indices
+}
